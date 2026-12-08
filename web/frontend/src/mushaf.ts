@@ -47,6 +47,8 @@ export interface Mushaf {
   reveal(visible: Set<string>, marks: Set<string>, repeated: Set<string>): void;
   /** Called with the page each turn lands on. */
   onTurn: ((page: number) => void) | null;
+  /** A manual turn has settled on a page; passages are split at surah boundaries. */
+  onBrowse: ((page: number, passages: { surah: number; fromAyah: number; toAyah: number }[]) => void) | null;
   /** Called when the reader turns a page themselves. */
   onUser: (() => void) | null;
   /** A take is under way: on a wide stage the camera comes in on the page being read and follows its lines. */
@@ -380,17 +382,28 @@ export async function createMushaf(stage: HTMLElement, options: { hiddenWords?: 
   }
 
   /** A step as the reader means it: on a phone, to the facing page first, then over the leaf. */
+  function notifyBrowse() {
+    const page = Math.min(PAGES, at + (!wide && focus === "l" ? 1 : 0));
+    const passages: { surah: number; fromAyah: number; toAyah: number }[] = [];
+    for (let i = pageStart[page - 1]; i < pageStart[page]; i++) {
+      const [surah, ayah] = ref(i), last = passages.at(-1);
+      if (last?.surah === surah) last.toAyah = ayah;
+      else passages.push({ surah, fromAyah: ayah, toAyah: ayah });
+    }
+    api.onBrowse?.(page, passages);
+  }
+
   function step(dir: 1 | -1) {
     api.onUser?.();
     if (!wide) {
-      if (dir > 0 && focus === "r") return void ((focus = "l"), wake());
-      if (dir < 0 && focus === "l") return void ((focus = "r"), wake());
+      if (dir > 0 && focus === "r") return void ((focus = "l"), wake(), notifyBrowse());
+      if (dir < 0 && focus === "l") return void ((focus = "r"), wake(), notifyBrowse());
       const to = at + dir * 2;
       if (to < 1 || to > PAGES) return;
       focus = dir > 0 ? "r" : "l";
-      return void seek(to);
+      return void seek(to).then(notifyBrowse);
     }
-    void seek((running ? goal : at) + dir * 2);
+    void seek((running ? goal : at) + dir * 2).then(notifyBrowse);
   }
 
   // ------------------------------------------------------------------------------------------- The reader's hands
@@ -461,7 +474,7 @@ export async function createMushaf(stage: HTMLElement, options: { hiddenWords?: 
     press = null;
     if (pan) {
       const moved = pan.dx / (pw * cam.zoom), flick = Math.abs(speed) > 0.45;
-      if (Math.abs(moved) > 0.22 || flick) focus = focus === "r" ? "l" : "r";
+      if (Math.abs(moved) > 0.22 || flick) { focus = focus === "r" ? "l" : "r"; notifyBrowse(); }
       pan = null;
       return wake();
     }
@@ -475,7 +488,11 @@ export async function createMushaf(stage: HTMLElement, options: { hiddenWords?: 
         // Put back: the page under it shows again when it lands back.
         const back = heldDir > 0 ? at + 1 : at;
         l.land = () => { if (heldDir > 0) baseL = back; else baseR = back; head = at; };
-      } else if (!wide) focus = heldDir > 0 ? "r" : "l";
+      } else {
+        if (!wide) focus = heldDir > 0 ? "r" : "l";
+        const land = l.land;
+        l.land = () => { land(); notifyBrowse(); };
+      }
       return wake();
     }
     // A tap: on a wide stage the left page turns forward and the right back; on a phone, the side of the screen.
@@ -720,6 +737,7 @@ export async function createMushaf(stage: HTMLElement, options: { hiddenWords?: 
       lights.visible = new Set(visible); lights.marks = new Set(marks); lights.repeated = new Set(repeated);
       bump();
     },
+    onBrowse: null,
     onTurn: null,
     onUser: null,
     reading(on) { readingOn = on; wake(); },

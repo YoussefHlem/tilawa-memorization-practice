@@ -36,20 +36,27 @@ function controls(active: boolean) {
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-revise]')) button.disabled = active;
 }
 function passage(): MemorizationPassage {
-  return { surah: Number($<HTMLSelectElement>('surah').value), fromAyah: Number($<HTMLInputElement>('from').value), toAyah: Number($<HTMLInputElement>('to').value) };
+  return { surah: Number($<HTMLSelectElement>('surah').value), fromAyah: Number($<HTMLSelectElement>('from').value), toAyah: Number($<HTMLSelectElement>('to').value) };
+}
+function setRange(surah: number, from: number, to: number, moveBook = true) {
+  const max = surahList(quran).find(v => v.surah === surah)!.ayahs;
+  from = Math.max(1, Math.min(max, from || 1));
+  to = Math.max(from, Math.min(max, to || from));
+  $<HTMLSelectElement>('surah').value = String(surah);
+  for (const [id, start, value] of [['from', 1, from], ['to', from, to]] as const) {
+    const select = $<HTMLSelectElement>(id);
+    select.replaceChildren(...Array.from({ length: max - start + 1 }, (_, i) => {
+      const option = document.createElement('option'); option.value = String(start + i); option.textContent = String(start + i); return option;
+    }));
+    select.value = String(value);
+  }
+  preview(moveBook);
 }
 function syncRange() {
-  const s = Number($<HTMLSelectElement>('surah').value);
-  const max = surahList(quran).find(v => v.surah === s)!.ayahs;
-  for (const id of ['from', 'to']) {
-    const input = $<HTMLInputElement>(id);
-    input.max = String(max);
-    input.value = String(Math.max(1, Math.min(max, Number(input.value) || 1)));
-  }
-  if (Number($<HTMLInputElement>('to').value) < Number($<HTMLInputElement>('from').value)) $<HTMLInputElement>('to').value = $<HTMLInputElement>('from').value;
-  preview();
+  const p = passage();
+  setRange(p.surah, p.fromAyah, p.toAyah);
 }
-function preview() {
+function preview(moveBook = true) {
   const p = passage();
   words = [];
   spans.clear();
@@ -57,7 +64,7 @@ function preview() {
   $('feedback').replaceChildren();
   mushaf?.reveal(new Set(), new Set(), new Set());
   mushaf?.survey();
-  if (mushaf) void mushaf.lock(mushaf.index(p.surah, p.fromAyah));
+  if (mushaf && moveBook) void mushaf.lock(mushaf.index(p.surah, p.fromAyah));
   $('passage-title').textContent = `${quran.get(ayahKey(p.surah, p.fromAyah))?.surahNameEn} · ${p.fromAyah}–${p.toAyah}`;
   for (let ayah = p.fromAyah; ayah <= p.toAyah; ayah++) {
     const verse = quran.get(ayahKey(p.surah, ayah));
@@ -195,9 +202,7 @@ function renderHistory() {
     const revise = document.createElement('button'); revise.textContent = 'Practise ayah'; revise.dataset.revise = item.key; revise.disabled = !!session || busy;
     revise.onclick = () => {
       if (session || busy) return;
-      $<HTMLSelectElement>('surah').value = String(surah);
-      $<HTMLInputElement>('from').value = String(Math.max(1, ayah - 1));
-      $<HTMLInputElement>('to').value = String(ayah + 1); syncRange();
+      setRange(surah, Math.max(1, ayah - 1), ayah + 1);
       $('setup').scrollIntoView({ block: 'start' });
       $('status').textContent = 'Revision passage selected, with surrounding context. Press Start reciting.';
     };
@@ -250,6 +255,12 @@ async function init() {
     try {
       mushaf = await createMushaf($('mushaf-stage'), { hiddenWords: true });
       mushaf.setText(quran);
+      mushaf.onBrowse = (page, passages) => {
+        if (session || busy || !passages.length) return;
+        const selected = passages.find(p => p.surah === passage().surah) ?? passages[0];
+        setRange(selected.surah, selected.fromAyah, selected.toAyah, false);
+        $('status').textContent = 'Page ' + page + ' selected. The ayah dropdowns now match ' + quran.get(ayahKey(selected.surah, selected.fromAyah))?.surahNameEn + ' on this page.';
+      };
       $('mushaf-stage').dataset.ready = 'true';
       $('text-view').removeAttribute('open');
       preview();

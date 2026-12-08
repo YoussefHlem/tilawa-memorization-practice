@@ -14,7 +14,7 @@ try {
   await page.waitForFunction(() => !document.querySelector('#start').disabled);
   assert.equal(await page.locator('#mushaf-stage').getAttribute('data-ready'), 'true');
   assert.equal(await page.locator('.word:not(.hidden-word)').count(), 0);
-  await page.selectOption('#surah', '36'); await page.fill('#to', '5'); await page.locator('#to').dispatchEvent('change');
+  await page.selectOption('#surah', '36'); await page.selectOption('#to', '5'); await page.locator('#to').dispatchEvent('change');
   await page.waitForFunction(() => !document.querySelector('.mushaf').getAttribute('aria-label').includes('pages 1 and 2.'));
   mkdirSync('test/practice-screens', { recursive: true });
   await page.screenshot({ path: 'test/practice-screens/desktop.png', fullPage: true });
