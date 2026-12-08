@@ -24,7 +24,8 @@ try {
     await page.click('#fullscreen');
     await page.waitForFunction(() => !document.fullscreenElement);
   }
-  assert.equal(await page.locator('.word:not(.hidden-word)').count(), 0);
+  assert.equal(await page.locator('.word.hidden-word').count(), 0);
+  assert.ok(await page.locator('.word').count() > 0);
   await page.click('#choose-passage'); await page.selectOption('#navigation-unit', 'ayah');
   await page.selectOption('#surah', clip && process.env.PRACTICE_CROSS_SURAH ? '35' : '36');
   if (process.env.PRACTICE_CROSS_SURAH) await page.selectOption('#from', '45');
@@ -37,6 +38,7 @@ try {
     await page.locator('#import').setInputFiles({ name: 'repeat.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ version: 2, sessions: [repeated] })) });
     await page.waitForFunction(() => document.querySelector('#storage').textContent.includes('Imported 1'));
     await page.click('#start');
+    assert.equal(await page.locator('.word:not(.hidden-word)').count(), 0);
     await page.waitForFunction(() => !document.querySelector('#stop').disabled, { timeout: 120000 });
     const selectedTitle = await page.locator('#passage-title').textContent();
     await page.click('#pause'); await page.waitForFunction(() => document.body.dataset.phase === 'paused');
@@ -69,7 +71,8 @@ try {
   await page.click('#choose-passage');
   assert.equal(await page.inputValue('#from'), '1'); assert.equal(await page.inputValue('#to'), '3');
   await page.keyboard.press('Escape');
-  assert.equal(await page.locator('.word:not(.hidden-word)').count(), 0);
+  assert.equal(await page.locator('.word.hidden-word').count(), 0);
+  assert.ok(await page.locator('.word').count() > 0);
   assert.equal(await page.locator('#history-panel').isVisible(), false);
   await page.click('#open-history');
   const download = page.waitForEvent('download'); await page.click('#export'); assert.match((await download).suggestedFilename(), /tilawa-practice/);
@@ -109,7 +112,7 @@ try {
   await fallback.waitForFunction(() => !document.querySelector('#start').disabled);
   assert.equal(await fallback.locator('#mushaf-stage').isVisible(), false);
   assert.equal(await fallback.locator('#text-view').getAttribute('open'), '');
-  assert.equal(await fallback.locator('.word:not(.hidden-word)').count(), 0);
+  assert.equal(await fallback.locator('.word.hidden-word').count(), 0);
   await fallback.click('#choose-passage'); await fallback.selectOption('#navigation-unit', 'page');
   await fallback.selectOption('#section-from', '604'); await fallback.click('#apply-passage');
   assert.ok(await fallback.locator('.word').count() > 0);

@@ -15,6 +15,8 @@ export class PracticeReading {
   private page = 0;
   private spans = new Map<string, HTMLSpanElement>();
   private visible = new Set<string>();
+  private previewWords = new Set<string>();
+  private practising = false;
   private marks = new Set<string>();
   private hints = new Set<string>();
   private counts = new Map<string, number>();
@@ -22,11 +24,13 @@ export class PracticeReading {
   onRepeat: (key: string) => void;
   constructor(nav: QuranNavigation, container: HTMLElement, onRepeat: (key: string) => void) {
     this.nav = nav; this.container = container; this.onRepeat = onRepeat;
+    for (const verse of nav.text.values()) verse.words.forEach((_, index) => this.previewWords.add(`${verse.surah}:${verse.ayah}:${index}`));
     this.range = { from: { surah: 1, ayah: 1 }, to: { surah: 1, ayah: 7 } };
   }
   attach(book: Mushaf) { this.book = book; this.paint(); }
   text(w: WordRef) { return this.nav.text.get(ayahKey(w.surah, w.ayah))?.words[displayIndex(w.surah, w.ayah, w.word)] ?? ''; }
   reset(range: QuranRange, history: PracticeRecord[], moveBook = true) {
+    this.practising = false;
     this.range = structuredClone(range); this.words = []; this.visible.clear(); this.marks.clear(); this.hints.clear(); this.counts.clear();
     for (const r of history) {
       const keys = new Set(Object.values(r.decisions).filter(e => e.state === 'confirmed').map(e => displayKey(e.location)));
@@ -41,6 +45,8 @@ export class PracticeReading {
     this.book?.survey(); this.paint();
     if (moveBook && this.book) void this.book.lock(this.book.index(range.from.surah, range.from.ayah));
   }
+  begin() { this.practising = true; this.paint(); }
+  preview() { this.practising = false; this.paint(); }
   showPage(page: number) {
     if (page === this.page) return;
     this.page = page; this.spans.clear(); this.container.replaceChildren();
@@ -72,11 +78,12 @@ export class PracticeReading {
   hint(): WordRef | undefined { return this.words.find(w => !this.visible.has(displayKey(w))); }
   inspect(key: string) { this.onRepeat(key); }
   private paint() {
-    const repeated = new Set([...this.visible].filter(key => this.counts.has(key)));
-    this.book?.reveal(this.visible, this.marks, repeated);
+    const visible = this.practising ? this.visible : this.previewWords;
+    const repeated = new Set([...this.counts.keys()].filter(key => visible.has(key)));
+    this.book?.reveal(visible, this.marks, repeated);
     for (const [key, span] of this.spans) {
       const [surah, ayah, index] = key.split(':').map(Number);
-      const shown = this.visible.has(key), count = this.counts.get(key) ?? 0;
+      const shown = visible.has(key), count = this.counts.get(key) ?? 0;
       span.className = `word${shown ? '' : ' hidden-word'}${this.hints.has(key) ? ' hinted' : ''}${this.marks.has(key) ? ' mistake' : ''}${shown && count ? ' repeated' : ''}`;
       span.textContent = shown ? this.nav.text.get(ayahKey(surah, ayah))!.words[index] : '\u00a0';
       span.title = shown && count ? `Flagged in ${count} earlier sessions. Open history.` : '';

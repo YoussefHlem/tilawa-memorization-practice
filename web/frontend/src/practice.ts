@@ -71,7 +71,7 @@ function choose(next: RangeSelection, moveBook = true) {
   passageButton.title = `Change passage: ${title}`;
   passageButton.setAttribute('aria-label', `Change passage: ${title}`);
   $('feedback').replaceChildren(); $('repeat-strip').replaceChildren();
-  status('Words are hidden. Press Start reciting when you are ready.');
+  status('Review your passage. Words will hide when you start reciting.');
 }
 function chooseRange(range: QuranRange) { choose({ unit: 'ayah', from: ayahIndex(range.from) + 1, to: ayahIndex(range.to) + 1, custom: true }); }
 function revise(surah: number, ayah: number) {
@@ -112,8 +112,10 @@ function handle(event: EngineEvent) {
 async function start() {
   if (locked()) return;
   lastWord = ''; feedbackId = ''; current = null; reading.reset(nav.range(selection), records); $('feedback').replaceChildren(); $('repeat-strip').replaceChildren();
+  reading.begin();
   try { await recorder.start(nav.range(selection)); save(); }
   catch (error) {
+    reading.preview();
     const failed = current as PracticeRecord | null;
     if (failed && !failed.seen.length && !Object.keys(failed.decisions).length) records = records.filter(r => r.id !== failed.id);
     status(`Could not start: ${error instanceof Error ? error.message : String(error)}. Check microphone permission and try again.`);
@@ -124,6 +126,7 @@ async function finish(captureError?: unknown) {
   if (finishing || pauseBusy || !['listening', 'paused'].includes(recorder.phase)) return;
   finishing = true; renderControls(); const record = current; let complete = false;
   try { complete = await recorder.stop(); } catch (error) { captureError = error; }
+  reading.preview();
   if (record) {
     record.ended = complete && !captureError; lastRecord = record; save(record); await saveQueue;
     status(saveFailed ? 'Session finished, but browser storage failed. Open My mistakes and export a backup.' : record.ended ? 'Session finished. Your progress is saved on this device.' : 'Session interrupted. Detected mistakes were kept.'); showSummary(record);

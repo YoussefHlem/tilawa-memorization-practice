@@ -1,6 +1,6 @@
 # Memorization practice
 
-Open `/practice/`. Choose a passage, start the microphone, and wait for Listening before reciting. Words stay hidden until recognized. Confirmed mistakes reveal the expected word. Hints reveal the next hidden word and are counted separately.
+Open `/practice/`. Choose a passage, start the microphone, and wait for Listening before reciting. Words are visible while choosing or reviewing a passage. Start hides them; recognized words appear during the session. Finish or a failed start restores the preview. Pause keeps unrevealed words hidden. Confirmed mistakes reveal the expected word. Hints reveal the next hidden word and are counted separately.
 
 ## Choosing a passage
 
