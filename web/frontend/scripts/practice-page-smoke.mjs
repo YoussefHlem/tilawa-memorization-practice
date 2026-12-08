@@ -8,7 +8,6 @@ try {
   await page.waitForFunction(() => !document.querySelector('#start').disabled);
   async function checkPage(number) {
     await page.waitForFunction(n => document.querySelector('#status').textContent.startsWith(`Page ${n} selected.`), number);
-    assert.equal(await page.inputValue('#page-number'), String(number));
     await page.click('#choose-passage');
     assert.equal(await page.inputValue('#navigation-unit'), 'page');
     assert.equal(await page.inputValue('#section-from'), String(number));
@@ -17,8 +16,6 @@ try {
   }
   await page.locator('.mushaf').press('ArrowLeft'); await checkPage(3);
   await page.locator('.mushaf').press('ArrowRight'); await checkPage(1);
-  await page.click('#next-page'); await checkPage(2);
-  await page.selectOption('#page-number', '604'); await checkPage(604);
   await page.click('#choose-passage');
   for (const [unit, count] of [['rub', 240], ['hizb', 60], ['juz', 30], ['surah', 114]]) {
     await page.selectOption('#navigation-unit', unit);
@@ -48,14 +45,12 @@ try {
   assert.equal(await page.locator('#to option').count(), 1);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#passage-title').textContent(), applied, 'Cancel must discard the draft');
-  await page.selectOption('#book-view', 'single'); await page.click('#zoom-in');
-  assert.equal(await page.locator('#zoom-value').textContent(), '110%');
-  await page.selectOption('#book-view', 'spread'); await page.click('#zoom-out');
-  await page.selectOption('#book-view', 'auto');
+  assert.equal(await page.locator('#book-view, #zoom-in, #zoom-out, #page-number, #previous-page, #next-page').count(), 0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.selectOption('#page-number', '1'); await checkPage(1);
+  await page.click('#choose-passage'); await page.selectOption('#navigation-unit', 'page');
+  await page.selectOption('#section-from', '1'); await page.click('#apply-passage');
   await page.locator('.mushaf').press('ArrowLeft'); await checkPage(2);
   await page.locator('.mushaf').press('ArrowLeft'); await checkPage(3);
   await page.locator('.mushaf').press('ArrowRight'); await checkPage(2);
-  console.log('PASS: manual and explicit page navigation, all section defaults/custom ranges, cross-surah ayahs, cancel, invalid-range prevention, view and zoom.');
+  console.log('PASS: manual page navigation, all section defaults/custom ranges, cross-surah ayahs, cancel, invalid-range prevention, simplified controls.');
 } finally { await browser.close(); }

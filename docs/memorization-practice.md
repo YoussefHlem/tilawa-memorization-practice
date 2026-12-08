@@ -6,13 +6,13 @@ Open `/practice/`. Choose a passage, start the microphone, and wait for Listenin
 
 Navigate by Rubʿ (240), Hizb (60), Juz (30), Surah (114), Ayah or Page (604). A section selection includes its first through last ayah. Enable Custom range to include all sections between both dropdown endpoints. Ayah selection has independent start/end surah and ayah dropdowns, so it can cross surahs. Invalid backwards endpoints are excluded or clamped to the new start. Changes are a draft until Apply; Close/Escape discard them.
 
-Manual page turns and the page picker select the full page before recording, including pages containing several surahs. During recording, browsing changes the view but never changes the session range. Recognized words bring the view back to the recited page.
+Manual page turns select the full page before recording, including pages containing several surahs. During recording, browsing changes the view but never changes the session range. Recognized words bring the view back to the recited page.
 
 Single-surah passages use the SDK's declared memorization mode. The SDK only accepts one surah per declared passage, so cross-surah passages use continuous free recitation with evidence restricted to the chosen inclusive range. Recite several clear words to acquire position. The app does not claim to verify words before acquisition, automatically stop at the final ayah, or detect every skipped section. The engine/model is unchanged.
 
 ## Reading controls
 
-The 3D mushaf fills the viewport with floating controls. Hide controls collapses secondary settings. Focus mode hides extra chrome with a persistent Exit focus button. On phones, recording actions sit in a bottom dock. View offers Auto, Single page or Spread; zoom ranges from 80% to 160%.
+The 3D mushaf fills the viewport with floating controls. Hide controls collapses secondary settings. Focus mode hides extra chrome with a persistent Exit focus button. On phones, recording actions sit in a bottom dock. The default responsive mushaf view adjusts automatically to the screen.
 
 Listening status distinguishes loading, finding position, listening, silence and pause. Pause suspends microphone capture without creating a new session. Finish drains pending recognition and opens a summary showing tracked ayahs, mistakes, self-corrections and hints, with Retry and Review actions. Tracked ayahs contain recognized words and do not guarantee complete correctness.
 
@@ -35,7 +35,7 @@ Section metadata in `src/lib/quran-sections.json` derives from [Tanzil Quran Met
 Build `packages/tilawa-core` first. In `web/frontend`, prepare v2 assets as described in the root instructions, or set `ASSETS_V2_DIR` to a prepared directory. Run `npm run dev` and open `/practice/`. Production builds include the route.
 
 - `npm run build`, `npm run build:server`, and `npx vitest run`.
-- `node scripts/practice-page-smoke.mjs`: section defaults, custom ranges, cross-surah ayahs, cancellation, page navigation and view controls. Defaults to port 5175.
+- `node scripts/practice-page-smoke.mjs`: section defaults, custom ranges, cross-surah ayahs, cancellation, manual page navigation and simplified controls. Defaults to port 5175.
 - `node scripts/practice-smoke.mjs`: hidden text, legacy backup import, persistence, repeated history, revision, export, mobile layout, focus and fallback. Defaults to port 5174.
 - Override `PRACTICE_URL` for either script. Browser scripts use installed Chrome and isolated profiles.
 - Set `PRACTICE_CLIP` to the repository Yasin 36:1–5 fixture converted to 16 kHz mono PCM WAV to exercise real recognition, pause/resume, range locking, summary and original-demo regression. Set `PRACTICE_CROSS_SURAH=1` to select 35:45–36:5 and exercise continuous mode. That fixture verifies acquisition within a cross-surah range, not an audible transition between surahs.

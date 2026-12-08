@@ -20,7 +20,7 @@ let book: Mushaf | null = null;
 let booting = true, finishing = false, pauseBusy = false, controlsCollapsed = false;
 let saveQueue = Promise.resolve();
 let saveFailed = false;
-let lastWord = '', feedbackId = '', activeRepeat = '', zoom = 1;
+let lastWord = '', feedbackId = '', activeRepeat = '';
 const voice = new VoiceMonitor();
 const recorder = new PracticeRecorder({
   phase(phase) {
@@ -67,7 +67,6 @@ function choose(next: RangeSelection, moveBook = true) {
   const range = nav.range(next); selection = { ...next }; current = null; lastWord = ''; feedbackId = '';
   reading.reset(range, records, moveBook); $('passage-title').textContent = nav.title(range);
   $('feedback').replaceChildren(); $('repeat-strip').replaceChildren();
-  $<HTMLSelectElement>('page-number').value = String(nav.at('page', range.from));
   status('Words are hidden. Press Start reciting when you are ready.');
 }
 function chooseRange(range: QuranRange) { choose({ unit: 'ayah', from: ayahIndex(range.from) + 1, to: ayahIndex(range.to) + 1, custom: true }); }
@@ -101,7 +100,7 @@ function handle(event: EngineEvent) {
     if (event.state === 'locked' && top && top.confidence >= 0.6 && inPassage(top.word, current.range)) {
       $('listening-state').textContent = 'Listening'; status(`Following ${top.word.surah}:${top.word.ayah}. Keep reciting.`);
       const key = wordKey(top.word);
-      if (key !== lastWord) { lastWord = key; reading.follow(top.word); renderRepeat(key); $<HTMLSelectElement>('page-number').value = String(nav.at('page', top.word)); }
+      if (key !== lastWord) { lastWord = key; reading.follow(top.word); renderRepeat(key); }
     } else { $('listening-state').textContent = 'Finding your place'; status(top && !inPassage(top.word, current.range) ? 'You are outside the selected passage. Return to your chosen range.' : 'Recite a few clear words so Tilawa can find your place.'); }
   } else if (event.type === 'checker' && event.state === 'uncertain') status('That phrase was unclear. No mistake was counted.');
   if (changed) { reading.update(current); renderFeedback(); save(); }
@@ -160,29 +159,17 @@ function showRepeat(key: string) {
   }
   $<HTMLButtonElement>('repeat-practise').disabled = locked(); if (!$<HTMLDialogElement>('repeat-panel').open) $<HTMLDialogElement>('repeat-panel').showModal();
 }
-function view() { book?.setView($<HTMLSelectElement>('book-view').value as 'auto' | 'single' | 'spread', zoom); $('zoom-value').textContent = `${Math.round(zoom * 100)}%`; }
 function browse(page: number) {
-  $<HTMLSelectElement>('page-number').value = String(page); reading.showPage(page);
+  reading.showPage(page);
   if (locked()) return;
   choose({ unit: 'page', from: page, to: page, custom: false }, false);
   status(`Page ${page} selected. The full page is now your practice range.`);
-}
-function goToPage(page: number) {
-  if (booting) return;
-  const target = Math.max(1, Math.min(nav.count('page'), page));
-  if (book) void book.goToPage(target); else browse(target);
 }
 $('start').onclick = () => void start(); $('stop').onclick = () => void finish();
 $('pause').onclick = async () => { if (pauseBusy) return; pauseBusy = true; renderControls(); try { await recorder.togglePause(); } catch { status('Could not change microphone state. Try again.'); } finally { pauseBusy = false; renderControls(); } };
 $('choose-passage').onclick = () => { if (!locked()) selector.open(selection); };
 $('toggle-controls').onclick = () => { controlsCollapsed = !controlsCollapsed; renderControls(); };
 $('focus-mode').onclick = () => { const focused = document.body.classList.toggle('focus-mode'); $('focus-mode').textContent = focused ? 'Exit focus' : 'Focus mode'; $('focus-mode').setAttribute('aria-pressed', String(focused)); };
-$('book-view').onchange = view;
-$('zoom-in').onclick = () => { zoom = Math.min(1.6, Math.round((zoom + 0.1) * 10) / 10); view(); };
-$('zoom-out').onclick = () => { zoom = Math.max(0.8, Math.round((zoom - 0.1) * 10) / 10); view(); };
-$('previous-page').onclick = () => goToPage(Number($<HTMLSelectElement>('page-number').value) - 1);
-$('next-page').onclick = () => goToPage(Number($<HTMLSelectElement>('page-number').value) + 1);
-$('page-number').onchange = () => goToPage(Number($<HTMLSelectElement>('page-number').value));
 $('hint').onclick = () => {
   if (!current || !['listening', 'paused'].includes(recorder.phase)) return;
   const next = reading.hint(); if (!next) { status('All words in this passage have been revealed.'); return; }
@@ -217,7 +204,6 @@ async function init() {
   try {
     const [text, pages] = await Promise.all(['/quran.json', '/mushaf.json'].map(async url => { const response = await fetch(url); if (!response.ok) throw new Error('Quran data unavailable.'); return response.json(); }));
     nav = new QuranNavigation(indexQuran(text), pages.pages); reading = new PracticeReading(nav, $('verses'), showRepeat); selector = new PracticeSelector(nav, next => choose(next));
-    $('page-number').replaceChildren(...Array.from({ length: 604 }, (_, i) => { const option = document.createElement('option'); option.value = String(i + 1); option.textContent = String(i + 1); return option; }));
     choose(selection);
     try {
       book = await createMushaf($('mushaf-stage'), { hiddenWords: true }); book.setText(nav.text); reading.attach(book); book.onWord = showRepeat;

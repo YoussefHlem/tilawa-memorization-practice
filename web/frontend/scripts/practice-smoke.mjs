@@ -40,7 +40,7 @@ try {
     await page.waitForFunction(() => !document.querySelector('#stop').disabled, { timeout: 120000 });
     const selectedTitle = await page.locator('#passage-title').textContent();
     await page.click('#pause'); await page.waitForFunction(() => document.body.dataset.phase === 'paused');
-    await page.click('#next-page');
+    await page.locator('.mushaf').press('ArrowLeft');
     assert.equal(await page.locator('#passage-title').textContent(), selectedTitle);
     await page.click('#pause'); await page.waitForFunction(() => document.body.dataset.phase === 'listening');
     await page.waitForFunction(() => document.querySelectorAll('.word:not(.hidden-word)').length >= 10, { timeout: 90000 });
@@ -110,8 +110,8 @@ try {
   assert.equal(await fallback.locator('#mushaf-stage').isVisible(), false);
   assert.equal(await fallback.locator('#text-view').getAttribute('open'), '');
   assert.equal(await fallback.locator('.word:not(.hidden-word)').count(), 0);
-  await fallback.selectOption('#page-number', '604');
-  await fallback.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Page 604 selected'));
+  await fallback.click('#choose-passage'); await fallback.selectOption('#navigation-unit', 'page');
+  await fallback.selectOption('#section-from', '604'); await fallback.click('#apply-passage');
   assert.ok(await fallback.locator('.word').count() > 0);
   await fallback.close();
   console.log('PASS: hidden text, backup import, repeated history, reload, revision selection, export, mobile overflow, no page errors.');

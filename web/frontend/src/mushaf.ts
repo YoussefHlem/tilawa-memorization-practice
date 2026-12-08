@@ -21,10 +21,6 @@ type Data = { pages: number[]; juz: number[]; lines?: number[][]; verses: Record
 type Meta = { names: string[]; namesAr: string[]; ayahs: number[] };
 
 export interface Mushaf {
-  readonly page: number;
-  turn(direction: 1 | -1): void;
-  goToPage(page: number): Promise<void>;
-  setView(mode: 'auto' | 'single' | 'spread', zoom: number): void;
   onWord: ((key: string) => void) | null;
   /** Ayahs in the Quran. */
   readonly total: number;
@@ -253,7 +249,6 @@ export async function createMushaf(stage: HTMLElement, options: { hiddenWords?: 
 
   // ------------------------------------------------------------------------------------------- The book's state
   let wide = true; // the spread fits: show both pages
-  let viewMode: 'auto' | 'single' | 'spread' = 'auto', userZoom = 1;
   let pw = 400, ph = 600, W = 0, H = 0, lift = 0;
   let at = 1; // the spread in view, by its right-hand (odd) page
   let baseR = 1, baseL = 2; // what the two resting pages show (they change under turning leaves)
@@ -542,7 +537,7 @@ export async function createMushaf(stage: HTMLElement, options: { hiddenWords?: 
     const r = root.getBoundingClientRect();
     W = r.width; H = r.height; // the stage's box: the book sits in it
     if (!W || !H) return;
-    wide = viewMode === 'spread' || (viewMode === 'auto' && W >= 620 && W > H * 0.9);
+    wide = W >= 620 && W > H * 0.9;
     pw = Math.floor(wide ? Math.min((W - 90) / 2, (H - 90) * RATIO) : Math.min(W - 34, (H - 50) * RATIO));
     ph = Math.round(pw / RATIO);
     book.pw = pw; book.ph = ph;
@@ -629,7 +624,7 @@ export async function createMushaf(stage: HTMLElement, options: { hiddenWords?: 
     // Reading: in on the page being read, its current line kept in view. A wide stage leans in for a take; a phone
     // comes in whenever words are being followed (the example too), so the lines are large enough to read.
     const w = currentWord();
-    const leaning = !searching && !leaves.length && (wide ? readingOn && viewMode !== 'spread' : !!w);
+    const leaning = !searching && !leaves.length && (wide ? readingOn : !!w);
     if (leaning) {
       // Wide: as large as the stage allows. Phone: line by line across the screen, the current one a little above
       // the middle, so more of what comes next shows than of what went before.
@@ -638,7 +633,6 @@ export async function createMushaf(stage: HTMLElement, options: { hiddenWords?: 
       const room = Math.max(0, ph / 2 + 28 - H / (2 * zoom));
       ty = w ? clamp(ph / 2 - (w.y / PH) * ph - (wide ? 0 : (0.12 * H) / zoom), -room, room) : room;
     }
-    zoom *= userZoom;
     root.classList.toggle("leaning", leaning);
     const tilt = (leaning ? (wide ? 0.1 : 0.04) : wide ? 0.22 : 0.12) + (searching ? 0.09 : 0) + (pointer ? pointer.y * 0.04 : 0);
     const yaw = pointer ? pointer.x * -0.05 : 0;
@@ -695,17 +689,6 @@ export async function createMushaf(stage: HTMLElement, options: { hiddenWords?: 
   }
 
   const api: Mushaf = {
-    get page() { return Math.min(PAGES, at + (focus === 'l' ? 1 : 0)); },
-    turn: step,
-    async goToPage(page) {
-      const target = clamp(Math.round(page), 1, PAGES);
-      focus = target % 2 ? 'r' : 'l';
-      mode = 'rest'; overview = false;
-      const arrived = seek(target);
-      notifyBrowsePage(target);
-      await arrived;
-    },
-    setView(mode, zoom) { viewMode = mode; userZoom = clamp(zoom, 0.8, 1.6); layout(); wake(); },
     onWord: null,
     total,
     names,
