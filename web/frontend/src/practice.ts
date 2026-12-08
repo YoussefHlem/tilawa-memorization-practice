@@ -30,6 +30,7 @@ function save() {
   saveQueue = saveQueue.then(() => store ? store.put([snapshot]) : Promise.reject()).catch(storageError);
 }
 function controls(active: boolean) {
+  document.body.dataset.recording = String(!!session);
   for (const id of ['surah', 'from', 'to', 'start', 'import']) ($<HTMLInputElement>(id)).disabled = active;
   $<HTMLButtonElement>('hint').disabled = !session;
   $<HTMLButtonElement>('stop').disabled = !session || busy;
@@ -203,7 +204,8 @@ function renderHistory() {
     revise.onclick = () => {
       if (session || busy) return;
       setRange(surah, Math.max(1, ayah - 1), ayah + 1);
-      $('setup').scrollIntoView({ block: 'start' });
+      $<HTMLDialogElement>('history-panel').close();
+      $('start').focus();
       $('status').textContent = 'Revision passage selected, with surrounding context. Press Start reciting.';
     };
     row.append(info, revise); $('mistakes').append(row);
@@ -226,6 +228,30 @@ $('export').onclick = () => {
   const link = document.createElement('a'); link.href = url; link.download = `tilawa-practice-${new Date().toISOString().slice(0, 10)}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 $('import-backup').onclick = () => $<HTMLInputElement>('import').click();
+$('open-history').onclick = () => {
+  renderHistory();
+  $<HTMLDialogElement>('history-panel').showModal();
+};
+$('open-text').onclick = () => {
+  $('text-view').setAttribute('open', '');
+  const panel = $<HTMLDialogElement>('text-panel');
+  if (panel.open) panel.focus();
+  else panel.showModal();
+};
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-close]')) {
+  button.onclick = () => $<HTMLDialogElement>(button.dataset.close!).close();
+}
+$('fullscreen').hidden = !document.fullscreenEnabled;
+$('fullscreen').onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { $('status').textContent = 'Fullscreen is unavailable. The mushaf still fills this browser window.'; }
+};
+document.addEventListener('fullscreenchange', () => {
+  $('fullscreen').textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Expand';
+  $('fullscreen').setAttribute('aria-label', document.fullscreenElement ? 'Exit fullscreen' : 'Enter fullscreen');
+});
 $('import').onchange = async () => {
   const input = $<HTMLInputElement>('import'), file = input.files?.[0];
   if (!file || session || busy) return;
@@ -266,7 +292,9 @@ async function init() {
       preview();
     } catch {
       $('mushaf-stage').hidden = true;
+      document.body.classList.add('text-fallback');
       $('text-view').setAttribute('open', '');
+      $<HTMLDialogElement>('text-panel').show();
       $('book-help').textContent = '3D view is unavailable in this browser. Your practice continues in the text view.';
     }
     controls(false);

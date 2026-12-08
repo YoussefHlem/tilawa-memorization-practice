@@ -7,12 +7,23 @@ const base = process.env.PRACTICE_URL ?? 'http://127.0.0.1:5174';
 const clip = process.env.PRACTICE_CLIP;
 const browser = await chromium.launch({ channel: process.env.PRACTICE_BROWSER ?? 'chrome', args: clip ? ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${resolve(clip)}%noloop`, '--autoplay-policy=no-user-gesture-required'] : [] });
 try {
-  const context = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1280, height: 900 } });
+  const context = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
   const page = await context.newPage();
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto(`${base}/practice/`);
   await page.waitForFunction(() => !document.querySelector('#start').disabled);
   assert.equal(await page.locator('#mushaf-stage').getAttribute('data-ready'), 'true');
+  assert.equal(await page.evaluate(() => document.querySelector('#mushaf-stage').getBoundingClientRect().height === innerHeight), true);
+  await page.click('#open-text');
+  assert.equal(await page.locator('#text-panel').isVisible(), true);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#text-panel').isVisible(), false);
+  if (await page.locator('#fullscreen').isVisible()) {
+    await page.click('#fullscreen');
+    await page.waitForFunction(() => !!document.fullscreenElement);
+    await page.click('#fullscreen');
+    await page.waitForFunction(() => !document.fullscreenElement);
+  }
   assert.equal(await page.locator('.word:not(.hidden-word)').count(), 0);
   await page.selectOption('#surah', '36'); await page.selectOption('#to', '5'); await page.locator('#to').dispatchEvent('change');
   await page.waitForFunction(() => !document.querySelector('.mushaf').getAttribute('aria-label').includes('pages 1 and 2.'));
@@ -34,14 +45,25 @@ try {
   await page.waitForFunction(() => document.querySelector('#storage').textContent.includes('Imported 2'));
   assert.match(await page.locator('#mistakes').textContent(), /2 sessions with a mistake/);
   await page.reload(); await page.waitForFunction(() => !document.querySelector('#start').disabled);
+  await page.click('#open-history');
   assert.match(await page.locator('#mistakes').textContent(), /2 sessions with a mistake/);
   await page.locator('[data-revise="1:2:1"]').click();
   assert.equal(await page.inputValue('#from'), '1'); assert.equal(await page.inputValue('#to'), '3');
   assert.equal(await page.locator('.word:not(.hidden-word)').count(), 0);
+  assert.equal(await page.locator('#history-panel').isVisible(), false);
+  await page.click('#open-history');
   const download = page.waitForEvent('download'); await page.click('#export'); assert.match((await download).suggestedFilename(), /tilawa-practice/);
+  await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => document.querySelector('.mushaf canvas').width < 500);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight), false);
+  const startBox = await page.locator('#start').boundingBox();
+  assert.ok(startBox.y >= 0 && startBox.y + startBox.height < 844);
   await page.screenshot({ path: 'test/practice-screens/mobile.png', fullPage: true });
+  await page.click('#open-history');
+  await page.screenshot({ path: 'test/practice-screens/mobile-history.png', fullPage: true });
+  await page.keyboard.press('Escape');
   if (clip) {
     await page.goto(base);
     await page.click('#btn-start');
