@@ -43,6 +43,8 @@ export interface Mushaf {
   mark(surah: number, ayah: number, word: number, on: boolean): void;
   /** The whole text, from the engine's display text. */
   setText(text: QuranText): void;
+  /** Exact practice visibility; keys use zero-based display-word indexes. */
+  reveal(visible: Set<string>, marks: Set<string>, repeated: Set<string>): void;
   /** Called with the page each turn lands on. */
   onTurn: ((page: number) => void) | null;
   /** Called when the reader turns a page themselves. */
@@ -84,7 +86,7 @@ type Leaf = {
   launched: boolean;
 };
 
-export async function createMushaf(stage: HTMLElement): Promise<Mushaf> {
+export async function createMushaf(stage: HTMLElement, options: { hiddenWords?: boolean } = {}): Promise<Mushaf> {
   const root = document.createElement("div");
   root.className = "mushaf";
   root.tabIndex = 0;
@@ -138,7 +140,7 @@ export async function createMushaf(stage: HTMLElement): Promise<Mushaf> {
   };
 
   // ------------------------------------------------------------------------------------------- Pages as textures
-  const lights: Lights = { said: new Set(), marks: new Set(), lits: new Set(), current: null, from: null, since: 0, glows: new Map(), hover: null };
+  const lights: Lights = { visible: options.hiddenWords ? new Set() : undefined, said: new Set(), marks: new Set(), lits: new Set(), current: null, from: null, since: 0, glows: new Map(), hover: null };
   let version = 0; // bumps whenever the lights change
   type Art = { art: PageArt; tex: WebGLTexture | null; drawn: number; moving: boolean; used: number };
   const arts = new Map<string, Art>();
@@ -165,7 +167,7 @@ export async function createMushaf(stage: HTMLElement): Promise<Mushaf> {
     const key = keyOf(p, lo);
     const a = arts.get(key);
     if (a) return a;
-    const lay = layoutPage(p, ayahsOf(p), headOf(p), data.lines?.[p - 1], nextOf(p)), { base, inked } = inkPage(lay, scaleOf(lo));
+    const lay = layoutPage(p, ayahsOf(p), headOf(p), data.lines?.[p - 1], nextOf(p)), { base, inked } = inkPage(lay, scaleOf(lo), options.hiddenWords);
     return keep(key, new PageArt(lay, scaleOf(lo), base, inked));
   }
   /** The texture of page p, drawn with this take's lights. */
@@ -213,7 +215,7 @@ export async function createMushaf(stage: HTMLElement): Promise<Mushaf> {
   let generation = 0;
   const asked = new Set<string>();
   const arrived: [number, boolean][] = []; // pages from the worker whose textures aren't uploaded yet
-  try { worker = new Worker(new URL("./mushaf/pages.worker.ts", import.meta.url), { type: "module" }); } catch { worker = null; }
+  try { if (!options.hiddenWords) worker = new Worker(new URL("./mushaf/pages.worker.ts", import.meta.url), { type: "module" }); } catch { worker = null; }
   if (worker) worker.onmessage = (e: MessageEvent) => {
     const r = e.data as { id: number; unsupported?: boolean; lay: PageArt["lay"]; inked: ImageBitmap; base: ImageBitmap | null };
     if (r.unsupported) { worker?.terminate(); worker = null; asked.clear(); return; }
@@ -713,6 +715,10 @@ export async function createMushaf(stage: HTMLElement): Promise<Mushaf> {
       full = text;
       forget(true);
       wake();
+    },
+    reveal(visible, marks, repeated) {
+      lights.visible = new Set(visible); lights.marks = new Set(marks); lights.repeated = new Set(repeated);
+      bump();
     },
     onTurn: null,
     onUser: null,

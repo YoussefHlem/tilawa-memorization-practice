@@ -389,7 +389,7 @@ export function blank(scale: number, opening: boolean): Canvas {
 }
 
 /** The page: paper, frame, header, cartouches and the page medallion. Words are drawn over it (see draw). */
-function paintBase(lay: Layout, scale: number): Canvas {
+function paintBase(lay: Layout, scale: number, hideBasmala = false): Canvas {
   const c = canvas(Math.round(PW * scale), Math.round(PH * scale));
   const g = ctx(c);
   g.drawImage(blank(scale, lay.opening), 0, 0);
@@ -414,7 +414,7 @@ function paintBase(lay: Layout, scale: number): Canvas {
   const [L, R] = lay.opening ? [250, 750] : [112, 888];
   for (const line of lay.lines) {
     if (line.kind === "sura") cartouche(g, line, L, R, lay.f);
-    else if (line.kind === "basmala") {
+    else if (line.kind === "basmala" && !hideBasmala) {
       g.fillStyle = INK; g.font = `${lay.f}px ${FONT}`; g.textAlign = "center";
       g.fillText(BASMALA, PW / 2, line.y); g.textAlign = "right";
     } else if (line.kind === "ghost") {
@@ -429,8 +429,8 @@ function paintBase(lay: Layout, scale: number): Canvas {
 const plainInk = (w: Word) => (w.end ? COBALT : INK);
 
 /** A page as it's printed: the bare page (for redrawing what a take lights) and the page with its words. */
-export function inkPage(lay: Layout, scale: number): { base: Canvas; inked: Canvas } {
-  const base = paintBase(lay, scale);
+export function inkPage(lay: Layout, scale: number, hideBasmala = false): { base: Canvas; inked: Canvas } {
+  const base = paintBase(lay, scale, hideBasmala);
   const inked = canvas(base.width, base.height);
   const g = ctx(inked);
   g.drawImage(base, 0, 0);
@@ -444,6 +444,9 @@ export function inkPage(lay: Layout, scale: number): { base: Canvas; inked: Canv
 // ----------------------------------------------------------------------------------------------- Words and what's lit
 /** What a take has lit, shared by every page. Times are performance.now(). */
 export interface Lights {
+  /** When present, only these display-word keys may be read. */
+  visible?: Set<string>;
+  repeated?: Set<string>;
   said: Set<string>;
   marks: Set<string>;
   lits: Set<string>;
@@ -482,13 +485,13 @@ export class PageArt {
   get image(): Source { return this.canvas ?? this.inked; }
 
   /** Gives the page its own canvas ahead of lighting it (copying a worker's bitmap takes a moment). */
-  warm() {
+  warm(hidden = false) {
     if (this.canvas) return;
     this.canvas = canvas(this.w, this.h);
     // Kept in memory, not on the GPU: each change is read back as just its region (pixels) for the texture.
     this.g = ctx(this.canvas, true);
-    this.g.drawImage(this.inked, 0, 0);
-    for (const w of this.lay.words.values()) this.sigs.set(w.k, `${plainInk(w)}|0|false`);
+    this.g.drawImage(hidden ? this.base : this.inked, 0, 0);
+    if (!hidden) for (const w of this.lay.words.values()) this.sigs.set(w.k, `${plainInk(w)}|0|false`);
   }
 
   /** The pixels of a region this page redrew, for uploading. */
@@ -522,14 +525,15 @@ export class PageArt {
         if (t > 0 && t < 1) marker = Math.max(marker, t < 0.22 ? (t / 0.22) * 0.26 : 0.26 * (1 - (t - 0.22) / 0.78) ** 1.4);
       }
       const mark = l.marks.has(w.k);
-      const ink = mark ? HEAT : w.k === l.current || w.end || l.said.has(w.k) || l.lits.has(w.a) ? COBALT : INK;
-      looks.set(w, { ink, marker: Math.round(marker * 400) / 400, hover: l.hover === w.k && l.hover !== l.current });
+      const hidden = !!l.visible && !w.end && !l.visible.has(w.k);
+      const ink = hidden ? "transparent" : mark ? HEAT : w.k === l.current || w.end || l.said.has(w.k) || l.lits.has(w.a) ? COBALT : INK;
+      looks.set(w, { ink, marker: hidden ? 0 : l.repeated?.has(w.k) ? 0.18 : Math.round(marker * 400) / 400, hover: !hidden && l.hover === w.k && l.hover !== l.current });
     }
 
     // The cursor: a cobalt pill that glides from the last word to this one along the line.
     let pill: { r: Rect; alpha: number; heat: boolean } | null = null;
     const cur = l.current ? lay.words.get(l.current) : undefined;
-    if (cur) {
+    if (cur && (!l.visible || l.visible.has(cur.k))) {
       const t = Math.min(1, Math.max(0, (now - l.since) / CURSOR_MS)), e = easeOut(t);
       if (t < 1) moving = true;
       const prev = l.from ? lay.words.get(l.from) : undefined;
@@ -549,7 +553,7 @@ export class PageArt {
     // Nothing lit yet: the printed page will do.
     if (!this.canvas) {
       if (!pill && [...looks].every(([w, k]) => k.ink === plainInk(w) && !k.marker && !k.hover)) return { moving, dirty: null };
-      this.warm();
+      this.warm(!!l.visible);
     }
     const g = this.g!;
 
@@ -609,7 +613,10 @@ export class PageArt {
     g.font = `${f}px ${FONT}`;
     for (const [w, look] of touching) {
       g.fillStyle = look.ink;
-      g.fillText(w.text, w.x1, w.y);
+      if (look.ink === "transparent") {
+        g.fillStyle = "rgba(35, 28, 18, 0.10)";
+        g.fillRect(w.x0 + 3, w.y - f * 0.22, Math.max(4, w.x1 - w.x0 - 6), f * 0.10);
+      } else g.fillText(w.text, w.x1, w.y);
       if (l.marks.has(w.k) && w.k !== l.current) {
         // A wavy rule under the word.
         g.strokeStyle = "rgba(201, 86, 10, 0.75)"; g.lineWidth = f * 0.045;
@@ -624,7 +631,7 @@ export class PageArt {
       g.globalAlpha = pill.alpha;
       g.beginPath(); g.roundRect(...pill.r, f * 0.32); g.clip();
       g.fillStyle = PAPER;
-      for (const [w] of touching) if (w.x1 > pill.r[0] && w.x0 < pill.r[0] + pill.r[2] && Math.abs(w.y - cur!.y) < f) g.fillText(w.text, w.x1, w.y);
+      for (const [w] of touching) if ((!l.visible || w.end || l.visible.has(w.k)) && w.x1 > pill.r[0] && w.x0 < pill.r[0] + pill.r[2] && Math.abs(w.y - cur!.y) < f) g.fillText(w.text, w.x1, w.y);
       g.restore();
     }
     g.restore();

@@ -2,6 +2,8 @@
 
 Open `/practice/` in the web demo. Choose a surah and ayah range, start the microphone, and wait for “Listening” before reciting. Words remain hidden until the tracker locks onto evidence. Confirmed mistakes reveal the expected word; hints reveal the next hidden word without counting as a mistake.
 
+The primary view is the existing 3D mushaf, with page turning and camera tracking. Its practice mode starts from bare page artwork, revealing only tracked words, hints, and confirmed corrections. Previously difficult words receive a blue wash; corrections appear in orange. The expandable text view remains available for accessibility and opens automatically if WebGL2 is unavailable. The ordinary demo retains its printed-page behavior.
+
 The notebook stores sessions in the `tilawa-practice` IndexedDB database. It counts distinct sessions with a confirmed mistake at each Quran word, keeps self-corrections separately, and counts later finished attempts without warnings only when the word was tracked without a hint or an uncertain decision. These counts describe model feedback, not a guarantee of correct recitation. An interrupted session preserves the decisions already saved but does not count as a successful later attempt.
 
 History stays in the same browser and origin. Export a JSON backup before clearing browser data or moving devices. Import merges previously unseen session IDs and preserves existing sessions. No audio is stored or uploaded by this page. The existing Tilawa model and SDK are unchanged.

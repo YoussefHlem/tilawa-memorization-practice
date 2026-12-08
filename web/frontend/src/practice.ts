@@ -1,4 +1,5 @@
 import './practice.css';
+import { createMushaf, type Mushaf } from './mushaf';
 import type { EngineEvent, MemorizationPassage, TilawaSession, WordRef } from '@tilawa/core';
 import type { Microphone, Tilawa } from '@tilawa/core/web';
 import { prepareMic } from './lib/mic';
@@ -19,6 +20,8 @@ let busy = false;
 let saveQueue = Promise.resolve();
 const spans = new Map<string, HTMLSpanElement>();
 let lastLocation = '';
+let mushaf: Mushaf | null = null;
+const displayKey = (w: WordRef) => `${w.surah}:${w.ayah}:${displayIndex(w.surah, w.ayah, w.word)}`;
 
 function storageError() { $('storage').textContent = 'History could not be saved in this browser. Export a backup now to keep your progress.'; }
 function save() {
@@ -52,6 +55,9 @@ function preview() {
   spans.clear();
   $('verses').replaceChildren();
   $('feedback').replaceChildren();
+  mushaf?.reveal(new Set(), new Set(), new Set());
+  mushaf?.survey();
+  if (mushaf) void mushaf.lock(mushaf.index(p.surah, p.fromAyah));
   $('passage-title').textContent = `${quran.get(ayahKey(p.surah, p.fromAyah))?.surahNameEn} · ${p.fromAyah}–${p.toAyah}`;
   for (let ayah = p.fromAyah; ayah <= p.toAyah; ayah++) {
     const verse = quran.get(ayahKey(p.surah, ayah));
@@ -77,6 +83,9 @@ function renderReading() {
   const visible = new Set([...current.seen, ...current.hints]);
   const confirmed = Object.values(current.decisions).filter(e => e.state === 'confirmed');
   for (const e of confirmed) visible.add(wordKey(e.location));
+  const shown = words.filter(w => visible.has(wordKey(w)));
+  mushaf?.reveal(new Set(shown.map(displayKey)), new Set(confirmed.map(e => displayKey(e.location))),
+    new Set(shown.filter(w => locationStats(records.filter(r => r.id !== current!.id), wordKey(w)).mistakes.length > 0).map(displayKey)));
   // Render each display span once, including merged reference words.
   for (const span of new Set(spans.values())) {
     span.className = 'word hidden-word'; span.textContent = '\u00a0'; span.removeAttribute('title'); span.setAttribute('aria-label', 'Hidden word');
@@ -107,7 +116,9 @@ function handle(event: EngineEvent) {
     if (event.state === 'locked' && top && inPassage(top.word, current.passage)) {
       const next = wordKey(top.word);
       if (next !== lastLocation) {
-        spans.get(next)?.scrollIntoView({ block: 'nearest' }); lastLocation = next;
+        if (mushaf) mushaf.follow(top.word.surah, top.word.ayah, displayIndex(top.word.surah, top.word.ayah, top.word.word));
+        else spans.get(next)?.scrollIntoView({ block: 'nearest' });
+        lastLocation = next;
       }
     }
   } else if (event.type === 'checker' && event.state === 'uncertain') {
@@ -133,6 +144,7 @@ async function start() {
     records.push(current);
     session.subscribe(handle);
     mic = await engine.listen(session, prepared ? { prepared } : {});
+    mushaf?.reading(true);
     save();
     $('status').textContent = 'Listening. Begin your selected passage from memory.';
   } catch (error) {
@@ -150,6 +162,7 @@ async function finish() {
   catch { $('status').textContent = 'Recording stopped unexpectedly. Detected mistakes were kept.'; }
   finally {
     session.dispose(); session = null; mic = null;
+    mushaf?.reading(false);
     if (current) {
       current.ended = ended; save(); await saveQueue;
       if (ended) {
@@ -199,7 +212,8 @@ $('hint').onclick = () => {
   const next = words.find(w => spans.get(wordKey(w))?.classList.contains('hidden-word'));
   if (!next) return;
   current.hints.push(wordKey(next)); save(); renderReading();
-  spans.get(wordKey(next))?.scrollIntoView({ block: 'nearest' });
+  if (mushaf) void mushaf.lock(mushaf.index(next.surah, next.ayah));
+  else spans.get(wordKey(next))?.scrollIntoView({ block: 'nearest' });
   $('status').textContent = `Hint revealed in ayah ${next.ayah}. Hints do not count as mistakes.`;
 };
 $('export').onclick = () => {
@@ -232,7 +246,19 @@ async function init() {
     for (const surah of surahList(quran)) {
       const option = document.createElement('option'); option.value = String(surah.surah); option.textContent = `${surah.surah}. ${surah.nameEn} · ${surah.name}`; $('surah').append(option);
     }
-    syncRange(); renderHistory(); controls(false);
+    syncRange(); renderHistory();
+    try {
+      mushaf = await createMushaf($('mushaf-stage'), { hiddenWords: true });
+      mushaf.setText(quran);
+      $('mushaf-stage').dataset.ready = 'true';
+      $('text-view').removeAttribute('open');
+      preview();
+    } catch {
+      $('mushaf-stage').hidden = true;
+      $('text-view').setAttribute('open', '');
+      $('book-help').textContent = '3D view is unavailable in this browser. Your practice continues in the text view.';
+    }
+    controls(false);
     $('status').textContent = 'Words are hidden. Press Start reciting when you are ready.';
   } catch { $('status').textContent = 'Could not load Quran text. Reload this page to try again.'; }
 }

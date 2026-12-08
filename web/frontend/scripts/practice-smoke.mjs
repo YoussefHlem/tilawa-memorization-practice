@@ -12,8 +12,10 @@ try {
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto(`${base}/practice/`);
   await page.waitForFunction(() => !document.querySelector('#start').disabled);
+  assert.equal(await page.locator('#mushaf-stage').getAttribute('data-ready'), 'true');
   assert.equal(await page.locator('.word:not(.hidden-word)').count(), 0);
   await page.selectOption('#surah', '36'); await page.fill('#to', '5'); await page.locator('#to').dispatchEvent('change');
+  await page.waitForFunction(() => !document.querySelector('.mushaf').getAttribute('aria-label').includes('pages 1 and 2.'));
   mkdirSync('test/practice-screens', { recursive: true });
   await page.screenshot({ path: 'test/practice-screens/desktop.png', fullPage: true });
   if (clip) {
@@ -50,5 +52,18 @@ try {
     console.log('Existing demo regression:', await page.locator('#summary').textContent());
   }
   assert.deepEqual(errors, []);
+  const fallback = await context.newPage();
+  await fallback.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+      return type === 'webgl2' ? null : original.call(this, type, ...args);
+    };
+  });
+  await fallback.goto(`${base}/practice/`);
+  await fallback.waitForFunction(() => !document.querySelector('#start').disabled);
+  assert.equal(await fallback.locator('#mushaf-stage').isVisible(), false);
+  assert.equal(await fallback.locator('#text-view').getAttribute('open'), '');
+  assert.equal(await fallback.locator('.word:not(.hidden-word)').count(), 0);
+  await fallback.close();
   console.log('PASS: hidden text, backup import, repeated history, reload, revision selection, export, mobile overflow, no page errors.');
 } finally { await browser.close(); }
