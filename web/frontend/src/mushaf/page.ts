@@ -617,6 +617,14 @@ export class PageArt {
         g.fillStyle = "rgba(35, 28, 18, 0.10)";
         g.fillRect(w.x0 + 3, w.y - f * 0.22, Math.max(4, w.x1 - w.x0 - 6), f * 0.10);
       } else g.fillText(w.text, w.x1, w.y);
+      if (l.repeated?.has(w.k) && (!l.visible || l.visible.has(w.k))) {
+        g.save();
+        g.fillStyle = COBALT;
+        g.beginPath(); g.arc(w.x1 + f * 0.1, w.y - f * 0.75, f * 0.16, 0, Math.PI * 2); g.fill();
+        g.fillStyle = PAPER; g.font = `${f * 0.24}px sans-serif`; g.textAlign = 'center';
+        g.fillText('↻', w.x1 + f * 0.1, w.y - f * 0.67);
+        g.restore();
+      }
       if (l.marks.has(w.k) && w.k !== l.current) {
         // A wavy rule under the word.
         g.strokeStyle = "rgba(201, 86, 10, 0.75)"; g.lineWidth = f * 0.045;

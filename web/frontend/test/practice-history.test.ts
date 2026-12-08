@@ -4,7 +4,7 @@ import type { CheckerEvent, PositionEvent } from '@tilawa/core';
 import { locationStats, parseBackup, PracticeStore, recordEvent, type PracticeRecord } from '../src/lib/practice-history';
 
 const words = [1, 2, 3, 4].map(word => ({ surah: 1, ayah: 1, word }));
-const make = (id = 'one', date = '2026-12-08T10:00:00Z'): PracticeRecord => ({ id, date, passage: { surah: 1, fromAyah: 1, toAyah: 7 }, ended: false, seen: [], hints: [], decisions: {} });
+const make = (id = 'one', date = '2026-12-08T10:00:00Z'): PracticeRecord => ({ id, date, range: { from: { surah: 1, ayah: 1 }, to: { surah: 1, ayah: 7 } }, ended: false, seen: [], hints: [], decisions: {} });
 const mistake = (state: CheckerEvent['state']): CheckerEvent => ({ type: 'checker', v: 1, id: 'error', timeMs: 10, state, errorClass: 'wrong_word', location: words[1], confidence: 0.9 });
 const position = (state: PositionEvent['state'] = 'locked'): PositionEvent => ({ type: 'position', v: 1, timeMs: 10, referenceVersion: 'v3', state, expected: words[3], observed: [{ word: words[2], span: { start: words[1], end: words[2] }, confidence: 0.9, cost: 0, per: 0 }] });
 describe('practice history', () => {
@@ -40,5 +40,23 @@ describe('practice history', () => {
     expect(() => parseBackup({ version: 1, sessions: [{}] })).toThrow();
     const r = make(); recordEvent(r, { ...mistake('confirmed'), location: { surah: 2, ayah: 1, word: 1 } }, words);
     expect(r.decisions).toEqual({});
+  });
+  it('migrates legacy backups without losing session identity or decisions', () => {
+    const old = { ...make(), range: undefined, passage: { surah: 1, fromAyah: 1, toAyah: 7 }, decisions: { error: mistake('confirmed') } };
+    const [record] = parseBackup({ version: 1, sessions: [old] });
+    expect(record.id).toBe(old.id); expect(record.range).toEqual(make().range);
+    expect(record.decisions).toEqual(old.decisions);
+    expect(() => parseBackup({ version: 2, sessions: [{ ...record, range: { from: { surah: 114, ayah: 7 }, to: { surah: 114, ayah: 7 } } }] })).toThrow();
+  });
+  it('tracks evidence crossing surah boundaries and clips it to the selected range', () => {
+    const record = make(); record.range = { from: { surah: 1, ayah: 7 }, to: { surah: 2, ayah: 2 } };
+    const selected = [{ surah: 1, ayah: 7, word: 1 }, { surah: 2, ayah: 1, word: 1 }, { surah: 2, ayah: 2, word: 1 }];
+    const event = position(); event.observed[0] = { ...event.observed[0], word: selected[1], span: { start: { surah: 1, ayah: 6, word: 1 }, end: selected[1] } };
+    expect(recordEvent(record, event, selected)).toBe(true);
+    expect(record.seen).toEqual(['1:7:1', '2:1:1']);
+    expect(recordEvent(record, event, selected)).toBe(false);
+    recordEvent(record, { ...mistake('confirmed'), location: selected[1] }, selected);
+    expect(record.decisions.error.location.surah).toBe(2);
+    expect(parseBackup({ version: 2, sessions: [record] })[0]).toEqual(record);
   });
 });
