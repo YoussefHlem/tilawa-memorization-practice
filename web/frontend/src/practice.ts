@@ -66,6 +66,10 @@ function choose(next: RangeSelection, moveBook = true) {
   if (recorder.active || finishing) return;
   const range = nav.range(next); selection = { ...next }; current = null; lastWord = ''; feedbackId = '';
   reading.reset(range, records, moveBook); $('passage-title').textContent = nav.title(range);
+  const passageButton = $('choose-passage'), title = nav.title(range);
+  passageButton.textContent = title;
+  passageButton.title = `Change passage: ${title}`;
+  passageButton.setAttribute('aria-label', `Change passage: ${title}`);
   $('feedback').replaceChildren(); $('repeat-strip').replaceChildren();
   status('Words are hidden. Press Start reciting when you are ready.');
 }
