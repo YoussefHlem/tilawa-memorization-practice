@@ -73,6 +73,8 @@ export function createApp(env = process.env) {
   app.route("/help/api", helpApi);
   // The Arabic home page.
   app.get("/ar", (c) => c.redirect("/ar/", 301));
+  app.get("/practice", (c) => c.redirect("/practice/"));
+  app.get("/practice/", serveStatic({ root: "./dist", path: "practice/index.html" }));
   app.get("/ar/", serveStatic({ root: "./dist", path: "ar/index.html" }));
 
   app.get("/help", (c) => c.redirect("/help/", 301));

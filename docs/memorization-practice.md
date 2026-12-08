@@ -1,0 +1,20 @@
+# Memorization practice
+
+Open `/practice/` in the web demo. Choose a surah and ayah range, start the microphone, and wait for “Listening” before reciting. Words remain hidden until the tracker locks onto evidence. Confirmed mistakes reveal the expected word; hints reveal the next hidden word without counting as a mistake.
+
+The notebook stores sessions in the `tilawa-practice` IndexedDB database. It counts distinct sessions with a confirmed mistake at each Quran word, keeps self-corrections separately, and counts later finished attempts without warnings only when the word was tracked without a hint or an uncertain decision. These counts describe model feedback, not a guarantee of correct recitation. An interrupted session preserves the decisions already saved but does not count as a successful later attempt.
+
+History stays in the same browser and origin. Export a JSON backup before clearing browser data or moving devices. Import merges previously unseen session IDs and preserves existing sessions. No audio is stored or uploaded by this page. The existing Tilawa model and SDK are unchanged.
+
+## Local development
+
+Build `packages/tilawa-core` first. In `web/frontend`, run `npm run dev` and open `/practice/`. Prepare the existing v2 assets as described in the root project instructions, or set `ASSETS_V2_DIR` to an existing prepared asset directory before starting Vite. Production builds include `/practice/` in the bundled server.
+
+## Validation
+
+- `npm run build` and `npm run build:server` in `web/frontend`.
+- `npx vitest run` includes `test/practice-history.test.ts` for event filtering, deduplication, recurrence, self-correction, later attempts, persistence and backup validation.
+- `node scripts/practice-smoke.mjs` tests the running app at `http://127.0.0.1:5174` (override with `PRACTICE_URL`). It uses installed Chrome; override `PRACTICE_BROWSER` for another Playwright channel.
+- Set `PRACTICE_CLIP` to the repository's Yasin 36:1–5 fixture converted to 16 kHz mono PCM WAV to additionally exercise real recitation in practice and the original demo. The browser test imports synthetic history into an isolated browser profile, never the user's profile. Screenshots go into `test/practice-screens/`.
+
+For manual acceptance, recite naturally, finish, refresh, and revisit “My mistakes.” Practise a saved passage again to inspect repeated warnings. Do not deliberately introduce errors into recitation for testing.
